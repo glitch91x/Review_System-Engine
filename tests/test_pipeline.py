@@ -193,3 +193,76 @@ def test_pipeline_continues_if_one_source_analysis_fails(tmp_path: Path) -> None
     )
     assert len(review.sources) == 1
     assert review.sources[0].index == 2
+
+
+def test_pipeline_reuses_disk_cache_on_repeat_run(tmp_path: Path) -> None:
+    from review_agent.cache import DiskCache
+
+    settings = Settings(
+        anthropic_api_key="a-key",
+        brave_api_key="b-key",
+        max_sources=1,
+        cache_dir=tmp_path / "cache",
+    )
+    search_provider = MagicMock()
+    search_provider.name = "brave"
+    search_provider.search.return_value = [
+        SearchResult(title="One", url="https://cached.example", rank=1),
+    ]
+    fetch_calls = 0
+
+    def fake_fetch(url: str) -> FetchResult:
+        nonlocal fetch_calls
+        fetch_calls += 1
+        return FetchResult(url=url, status_code=200, html=_make_html(80))
+
+    llm = MagicMock()
+    llm.model = "claude-sonnet-5-5"
+    llm.complete_json.side_effect = [
+        MagicMock(
+            product_name="Sony WH-1000XM5",
+            category="headphones",
+            focus_areas=["ANC"],
+            search_query="Sony WH-1000XM5 review",
+        ),
+        MagicMock(
+            pros=["Great sound"],
+            cons=["Expensive"],
+            sentiment="positive",
+            is_sponsored_or_affiliate=False,
+            sponsorship_signals=[],
+            summary="Worth it.",
+        ),
+        MagicMock(
+            score=8.7,
+            verdict_summary="Cached verdict.",
+            top_pros=[CitedClaim(claim="Great sound", source_numbers=[1])],
+            top_cons=[CitedClaim(claim="Expensive", source_numbers=[1])],
+            who_should_buy=[],
+            who_should_skip=[],
+            caveats=[],
+        ),
+    ]
+
+    cache = DiskCache(settings.cache_dir)
+    collector = WebSourceCollector(search_provider, fetch_fn=fake_fetch, cache=cache)
+
+    first = run_review_pipeline(
+        "Sony WH-1000XM5",
+        settings,
+        llm_client=llm,
+        collectors=[collector],
+        cache=cache,
+    )
+    second = run_review_pipeline(
+        "Sony WH-1000XM5",
+        settings,
+        llm_client=llm,
+        collectors=[collector],
+        cache=cache,
+    )
+
+    assert first == second
+    assert search_provider.search.call_count == 1
+    assert fetch_calls == 1
+    assert llm.complete_json.call_count == 3
