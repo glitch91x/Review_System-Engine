@@ -43,6 +43,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print the final verdict as formatted JSON.",
     )
     parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Bypass the disk cache for this run.",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -128,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             search_provider_override=args.provider,
             max_sources_override=args.max_sources,
         )
-        review = run_review_pipeline(raw_query, settings)
+        review = run_review_pipeline(raw_query, settings, use_cache=not args.no_cache)
     except (ConfigError, SearchError, LLMError, PipelineError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
