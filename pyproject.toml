@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "review-agent"
+version = "0.1.0"
+description = "CLI tool that searches product reviews, extracts content, analyzes sources with Claude, and synthesizes a cited verdict."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic==2.20.0",
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.4",
+    "requests==2.34.2",
+    "trafilatura==2.4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+]
+
+[project.scripts]
+review-agent = "review_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
